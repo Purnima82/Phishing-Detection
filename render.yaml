@@ -13,4 +13,4 @@ services:
       # Optional: set in the Render dashboard (keep secrets out of git)
       # - key: PHISHGUARD_ADMIN_TOKEN
       # - key: PHISHGUARD_KEEP_ALIVE_URL   # e.g. https://<your-app>.onrender.com/health
-      # - key: PHISHGUARD_CORS             # e.g. https://<your-frontend>,chrome-extension://<id>
+      # - key: PHISHGUARD_CORS             # e.g. https://<your-frontend>
