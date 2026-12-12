@@ -1,7 +1,10 @@
 import re
 import socket
 import ssl
+import time
 import datetime
+import functools
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
 # ─────────────────────────────────────────────
@@ -20,6 +23,20 @@ FEATURE_COLUMNS = [
     "age_of_domain", "DNSRecord", "web_traffic", "Page_Rank",
     "Google_Index", "Links_pointing_to_page", "Statistical_report",
 ]
+
+
+
+# ── network lookups: time-limited, shared and cached ────────────────────────
+WHOIS_TIMEOUT = 5        # seconds for one WHOIS query
+NETWORK_DEADLINE = 8     # seconds for ALL network features of one scan
+_NET_POOL = ThreadPoolExecutor(max_workers=8)
+
+
+@functools.lru_cache(maxsize=256)
+def _whois_record(host: str):
+    """One WHOIS query per host (domain age and registration length share it)."""
+    import whois  # optional dependency
+    return whois.whois(host, timeout=WHOIS_TIMEOUT)
 
 
 # ── individual feature helpers ──────────────────────────────────────────────
@@ -87,9 +104,7 @@ def _Domain_registeration_length(url: str) -> int:
     We fall back to a heuristic: TLD-only domains registered for
     commercial use tend to be renewed; unknown → conservative -1."""
     try:
-        import whois  # optional dependency
-        netloc = urlparse(url).netloc
-        domain = whois.whois(netloc)
+        domain = _whois_record(urlparse(url).netloc.split(":")[0])
         exp = domain.expiration_date
         if isinstance(exp, list):
             exp = exp[0]
@@ -173,9 +188,7 @@ def _Iframe(url: str) -> int:
 
 def _age_of_domain(url: str) -> int:
     try:
-        import whois
-        netloc = urlparse(url).netloc
-        domain = whois.whois(netloc)
+        domain = _whois_record(urlparse(url).netloc.split(":")[0])
         created = domain.creation_date
         if isinstance(created, list):
             created = created[0]
@@ -220,8 +233,30 @@ def _Statistical_report(url: str) -> int:
 
 # ── public API ──────────────────────────────────────────────────────────────
 
+_NETWORK_FUNCS = ("_SSLfinal_State", "_Domain_registeration_length", "_age_of_domain", "_DNSRecord")
+
+
+def _network_features(url: str) -> dict:
+    """Run the four network-dependent features in parallel under one deadline.
+
+    A lookup that fails or times out counts as -1 (the same result the individual helpers
+    give on error), so an unreachable or brand-new phishing domain still gets a verdict
+    instead of hanging the request.
+    """
+    jobs = {name: _NET_POOL.submit(globals()[name], url) for name in _NETWORK_FUNCS}
+    deadline = time.monotonic() + NETWORK_DEADLINE
+    out = {}
+    for name, fut in jobs.items():
+        try:
+            out[name] = fut.result(timeout=max(0.0, deadline - time.monotonic()))
+        except Exception:
+            out[name] = -1
+    return out
+
+
 def extract_features(url: str) -> list:
     """Return a list of 30 integer features in training-column order."""
+    net = _network_features(url)
     return [
         _having_IP_Address(url),
         _URL_Length(url),
@@ -230,8 +265,8 @@ def extract_features(url: str) -> list:
         _double_slash_redirecting(url),
         _Prefix_Suffix(url),
         _having_Sub_Domain(url),
-        _SSLfinal_State(url),
-        _Domain_registeration_length(url),
+        net["_SSLfinal_State"],
+        net["_Domain_registeration_length"],
         _Favicon(url),
         _port(url),
         _HTTPS_token(url),
@@ -246,8 +281,8 @@ def extract_features(url: str) -> list:
         _RightClick(url),
         _popUpWidnow(url),
         _Iframe(url),
-        _age_of_domain(url),
-        _DNSRecord(url),
+        net["_age_of_domain"],
+        net["_DNSRecord"],
         _web_traffic(url),
         _Page_Rank(url),
         _Google_Index(url),
@@ -259,7 +294,7 @@ def extract_features(url: str) -> list:
 def get_feature_dict(url: str) -> dict:
     """Return features as a named dict (useful for display/debugging)."""
     values = extract_features(url)
-    return dict(zip(FEATURE_COLUMNS, values))
+    return dict(zip(FEATURE_COLUMNS, values, strict=True))
 
 
 def extra_security_checks(url: str) -> float:

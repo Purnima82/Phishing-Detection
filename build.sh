@@ -1,15 +1,12 @@
-#!/bin/bash
-set -e
-echo "=== PhishGuard AI — Build Step ==="
-
-pip install -r requirements_full.txt
-
-# Only retrain if the model doesn't already exist (saves build time on redeploys)
-if [ ! -f "phishing_model_rf.pkl" ]; then
-    echo "Training ML model..."
-    python model_evaluation.py
+#!/usr/bin/env bash
+# Render build step: install deps, then train the model if no artifact is committed.
+set -euo pipefail
+echo "=== PhishGuard AI - build ==="
+pip install -r requirements.txt
+if [ ! -f "models/phishguard_live.joblib" ]; then
+  echo "No model artifact found - training..."
+  python -m ml.train
 else
-    echo "Model already exists, skipping training."
+  echo "Model artifact present - skipping training."
 fi
-
-echo "=== Build complete ==="
+echo "=== build complete ==="
