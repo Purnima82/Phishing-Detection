@@ -6,3 +6,5 @@ __pycache__/
 history.db
 .env
 .DS_Store
+# trained models are rebuilt per environment (python -m ml.train); never commit them
+models/*.joblib
