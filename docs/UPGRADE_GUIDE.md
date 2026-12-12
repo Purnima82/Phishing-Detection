@@ -23,7 +23,7 @@ git checkout -b v3-upgrade
 git rm --cached history.db && echo "history.db" >> .gitignore   # runtime data should not be in git
 git add config.py logging_config.py ml/ && git commit -m "Add ML pipeline: validation, dedup, CV model comparison, PR-AUC selection"
 git add url_utils.py predictor.py api.py database.py && git commit -m "Rewrite API: validation, SSRF guard, timeouts, logging, fix startup crash"
-git add tests/ ruff.toml .github/ Makefile && git commit -m "Add 60 tests and CI"
+git add tests/ ruff.toml .github/ Makefile && git commit -m "Add 61 tests and CI"
 git add reports/ models/ && git commit -m "Add generated reports, SHAP plots, model artifacts"
 git add README.md docs/ requirements*.txt build.sh render.yaml && git commit -m "Docs: README, architecture, model card; pin build"
 git push -u origin v3-upgrade     # open a Pull Request, let CI go green, merge
@@ -57,7 +57,7 @@ Or run `python -m ml.train --write-legacy` once to refresh the pickles and `eval
 
 ## 7. How to talk about it (30-second version)
 
-> "I rebuilt my capstone as an applied-ML project. First I audited the data: 47% of the rows were exact duplicates, so my original 97.5% was inflated by train/test leakage. After de-duplicating and comparing logistic regression, random forest and XGBoost with stratified cross-validation, I get about 95.6% accuracy and 99.4% PR-AUC. I also found that 14 of the 30 features can't be computed from a URL in real time, so I trained a second model on the 16 that can - that one scores about 90%, which is the honest number for the deployed scanner. I added SHAP explanations, error analysis, a hardened FastAPI service and CI."
+> "I rebuilt my capstone as an applied-ML project. First I audited the data: 47% of the rows were exact duplicates, so my original 97.5% was inflated by train/test leakage. After de-duplicating and comparing logistic regression, random forest and XGBoost with stratified cross-validation, I get about 95.4% accuracy and 99.4% PR-AUC. I also found that 14 of the 30 features can't be computed from a URL in real time, so I trained a second model on the 16 that can - that one scores about 90%, which is the honest number for the deployed scanner. I added SHAP explanations, error analysis, a hardened FastAPI service and CI."
 
 Likely questions, short answers:
 
@@ -76,10 +76,10 @@ Likely questions, short answers:
 ## 8. Resume bullets (use only after step 2 confirms the numbers)
 
 **PhishGuard AI - Phishing URL Detection** | Python, scikit-learn, XGBoost, SHAP, FastAPI, Streamlit | [GitHub] | [Live demo]
-- Compared Logistic Regression, Random Forest and XGBoost with stratified 5-fold CV and PR-AUC selection; XGBoost reached 95.6% accuracy / 95.7% F1 on a de-duplicated hold-out set.
-- Audited the dataset: found 47% duplicate rows causing train/test leakage and 14 of 30 features unavailable at inference; trained a 16-feature deployable model (89.7% accuracy) to report realistic performance.
+- Compared Logistic Regression, Random Forest and XGBoost with stratified 5-fold CV and PR-AUC selection; XGBoost reached 95.4% accuracy / 95.5% F1 on a de-duplicated hold-out set.
+- Audited the dataset: found 47% duplicate rows causing train/test leakage and 14 of 30 features unavailable at inference; trained a 16-feature deployable model (89.3% accuracy) to report realistic performance.
 - Performed error analysis (per-segment FPR/FNR, confident errors, 5-split stability) and SHAP explainability, exposing top feature contributions per prediction via the API.
-- Hardened the FastAPI service with input validation, SSRF protection, timeouts, logging and token-protected admin routes; added 60 pytest tests and GitHub Actions CI.
+- Hardened the FastAPI service with input validation, SSRF protection, timeouts, logging and token-protected admin routes; added 61 pytest tests and GitHub Actions CI.
 
 ## 9. Next-level ideas (in order of value)
 1. Add a lexical-URL model (length, entropy, digits, token counts, TLD) trained on a fresh labelled URL list (e.g. PhishTank + a top-sites list) - removes the skew and allows a time-based split.
