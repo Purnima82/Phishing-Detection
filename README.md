@@ -15,7 +15,7 @@
 
 ## Overview
 
-PhishGuard AI classifies a URL as **Legitimate / Suspicious / Phishing** from 30 URL, domain and page features (UCI Phishing Websites dataset, 11,055 rows). It ships as a FastAPI service with a web UI, a Streamlit dashboard and a Chrome extension. Final-year B.Tech capstone, BBDU Lucknow (v1); this is the v3 rebuild focused on **evaluation honesty, engineering quality and explainability**.
+PhishGuard AI classifies a URL as **Legitimate / Suspicious / Phishing** from 30 URL, domain and page features (UCI Phishing Websites dataset, 11,055 rows). It ships as a FastAPI service with a web UI and a Streamlit dashboard. Final-year B.Tech capstone, BBDU Lucknow (v1); this is the v3 rebuild focused on **evaluation honesty, engineering quality and explainability**.
 
 ## What v3 adds
 
@@ -52,7 +52,7 @@ Details, per-segment error rates and plots: [`reports/RESULTS.md`](reports/RESUL
 
 ```mermaid
 flowchart LR
-  U[User / Chrome extension / Streamlit] -->|POST /scan| A[FastAPI]
+  U[User / Web UI / Streamlit] -->|POST /scan| A[FastAPI]
   A --> V[url_utils: validate + SSRF guard]
   V --> F[feature_engineering: 30 features, 16 truly live]
   F --> M[(XGBoost pipeline .joblib)]
