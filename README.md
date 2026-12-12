@@ -9,11 +9,9 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-60%20passing-brightgreen)
 
-**[Live demo](#)** · [Results](reports/RESULTS.md) · [Error analysis](reports/error_analysis_full.md) · [Model card](docs/MODEL_CARD.md) · [Architecture](docs/ARCHITECTURE.md)
+**[Live demo](https://phishing-detection-jfvf.onrender.com/)** · [Results](reports/RESULTS.md) · [Error analysis](reports/error_analysis_full.md) · [Model card](docs/MODEL_CARD.md) · [Architecture](docs/ARCHITECTURE.md)
 
 </div>
-
-> **TODO before publishing:** replace `#` in *Live demo* with your Render URL, and add a screenshot/GIF of the scanner to `docs/`.
 
 ## Overview
 
@@ -38,15 +36,15 @@ Hold-out set = 20% stratified split of the **de-duplicated** data (1,170 URLs). 
 
 | Variant | Features | Model | Accuracy | Precision | Recall | F1 | PR-AUC |
 |---|---|---|---|---|---|---|---|
-| `full` (benchmark) | 30 | XGBoost | **95.56%** | 96.46% | 94.87% | 95.66% | 99.43% |
-| `live` (deployable) | 16 | XGBoost | **89.66%** | 92.15% | 87.42% | 89.72% | 96.51% |
+| `full` (benchmark) | 30 | XGBoost | **95.38%** | 96.30% | 94.70% | 95.49% | 99.44% |
+| `live` (deployable) | 16 | XGBoost | **89.32%** | 91.94% | 86.92% | 89.36% | 96.51% |
 
-5-fold CV F1: `full` 95.43 ± 0.50 · `live` 90.56 ± 0.70. Across five different splits: `full` 95.11 ± 0.89% accuracy, `live` 90.07 ± 0.32%.
+5-fold CV F1: `full` 95.35 ± 0.39 · `live` 90.74 ± 0.77. Across five different splits: `full` 95.20 ± 1.02% accuracy, `live` 90.02 ± 0.43%.
 
 ### Two findings that change how to read the old 97.51%
 
 1. **Duplicate leakage.** 5,206 of 11,055 rows (47%) are exact duplicates. The original protocol reproduces at **97.56%** with current library versions (97.51% in the original run), but 1,428 of its 2,211 test rows have an identical copy in the training set. On de-duplicated data the same type of model scores ~95%. Neither number is "wrong" — the second is the one that predicts performance on new URLs.
-2. **Train/serve skew.** 14 of the 30 features cannot be computed from a URL alone (page-content checks, traffic/rank APIs) and the live extractor returns constants for them — including `URL_of_Anchor`, the model's #1 SHAP feature. The `live` variant is trained only on the 16 features the scanner truly computes, so its **89.7%** is the honest estimate of what the deployed scanner can do. `tests/test_features.py` fails if this list drifts.
+2. **Train/serve skew.** 14 of the 30 features cannot be computed from a URL alone (page-content checks, traffic/rank APIs) and the live extractor returns constants for them — including `URL_of_Anchor`, the model's #1 SHAP feature. The `live` variant is trained only on the 16 features the scanner truly computes, so its **89.3%** is the honest estimate of what the deployed scanner can do. `tests/test_features.py` fails if this list drifts.
 
 Details, per-segment error rates and plots: [`reports/RESULTS.md`](reports/RESULTS.md), [`reports/error_analysis_live.md`](reports/error_analysis_live.md), SHAP in `reports/figures/`.
 
@@ -79,7 +77,7 @@ pip install -r requirements-dev.txt
 make train      # CV comparison, hold-out evaluation, writes models/ and reports/
 make analyse    # error analysis  -> reports/error_analysis_*.md
 make explain    # SHAP            -> reports/figures/shap_*.png
-make test       # 60 tests
+make test       # 61 tests
 make run        # API at http://localhost:8000  (docs at /docs)
 ```
 
@@ -111,10 +109,6 @@ app.py index.html           Streamlit dashboard and web UI
 - Adversarial robustness (attackers crafting URLs to evade the model) is untested.
 
 Full discussion: [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
-
-## Chrome extension
-
-Load `chrome-extension/` via `chrome://extensions` → Developer mode → *Load unpacked*. Point it at your deployed API URL. Restrict `PHISHGUARD_CORS` to your extension origin in production.
 
 ## Team
 
