@@ -1,7 +1,7 @@
 {
   "name": "PhishGuard AI — Phishing Detection",
   "short_name": "PhishGuard",
-  "description": "Real-time phishing website detection using Machine Learning. 97.51% accuracy.",
+  "description": "Real-time phishing website detection using Machine Learning.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#050A14",
