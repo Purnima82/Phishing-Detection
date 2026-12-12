@@ -1,0 +1,17 @@
+feature,mean_abs_shap,builtin_importance,rank_shap,rank_builtin
+SSLfinal_State,2.3261847,0.41060328,1,1
+Prefix_Suffix,0.9220011,0.31677693,2,2
+having_Sub_Domain,0.6689258,0.052619994,3,3
+Domain_registeration_length,0.36699644,0.026902042,4,4
+having_IP_Address,0.35475403,0.021532556,5,5
+DNSRecord,0.23547138,0.01493196,6,13
+URL_Length,0.21224128,0.016366726,7,9
+having_At_Symbol,0.20935503,0.013281484,8,15
+Statistical_report,0.18801683,0.016892603,9,8
+Submitting_to_email,0.17117195,0.01621138,10,10
+age_of_domain,0.15801361,0.015528349,11,12
+HTTPS_token,0.15633729,0.015714094,12,11
+double_slash_redirecting,0.15416844,0.017748645,13,7
+Shortining_Service,0.14366105,0.019791346,14,6
+Redirect,0.12146615,0.013305254,15,14
+port,0.09880439,0.011793319,16,16

@@ -1,123 +1,143 @@
-"""
-api.py — PhishGuard AI | FastAPI Backend
-Run:  uvicorn api:app --host 0.0.0.0 --port 8000
-"""
+"""PhishGuard AI - FastAPI backend.
 
-import os, pickle, warnings
-import pandas as pd
-from fastapi import FastAPI, HTTPException
+Run:  uvicorn api:app --host 0.0.0.0 --port 8000
+Docs: http://localhost:8000/docs
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+import warnings
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from config import BASE_DIR, get_settings
+from database import delete_all, get_history, get_stats, save_scan
+from logging_config import get_logger, setup_logging
+from predictor import ModelNotFoundError, Predictor, ScanTimeoutError
+from url_utils import InvalidURLError
 
 warnings.filterwarnings("ignore")
+settings = get_settings()
+setup_logging(settings.log_level)
+log = get_logger("phishguard.api")
 
-from feature_engineering import (
-    extract_features, extra_security_checks,
-    get_feature_dict, FEATURE_COLUMNS
-)
-from database import save_scan, get_history, get_stats, delete_all
 
-# ── Always resolve paths relative to THIS file ───────────────
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-def _path(filename):
-    return os.path.join(BASE_DIR, filename)
-
-# ── Load model ────────────────────────────────────────────────
-def _load_model():
-    for m, s in [
-        ("phishing_model_rf.pkl", "scaler_rf.pkl"),
-        ("phishing_model.pkl",    "scaler.pkl"),
-    ]:
-        mp, sp = _path(m), _path(s)
-        if os.path.exists(mp) and os.path.exists(sp):
+async def _keep_alive(url: str) -> None:
+    """Optional: ping our own /health so free hosting tiers don't spin the service down."""
+    await asyncio.sleep(60)
+    async with httpx.AsyncClient(timeout=10) as client:
+        while True:
             try:
-                return pickle.load(open(mp, "rb")), pickle.load(open(sp, "rb"))
-            except Exception:
-                continue
-    raise RuntimeError(
-        "No model file found. Either commit phishing_model_rf.pkl "
-        "to your repo or ensure build.sh runs model_evaluation.py first."
-    )
+                await client.get(url)
+                log.debug("keep-alive ok")
+            except httpx.HTTPError as exc:
+                log.warning("keep-alive failed: %s", exc)
+            await asyncio.sleep(600)
 
-model, scaler = _load_model()
 
-# ── App ───────────────────────────────────────────────────────
-app = FastAPI(
-    title="PhishGuard AI",
-    description="Phishing website detection — Random Forest ML",
-    version="2.0.0",
-)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        app.state.predictor = Predictor(settings)
+    except ModelNotFoundError as exc:
+        log.critical("%s", exc)
+        raise
+    task = asyncio.create_task(_keep_alive(settings.keep_alive_url)) if settings.keep_alive_url else None
+    yield
+    if task:
+        task.cancel()
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-# ── Models ────────────────────────────────────────────────────
+app = FastAPI(title="PhishGuard AI", version="3.0.0",
+              description="Phishing website detection: XGBoost on URL/domain features.", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                   allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def access_log(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    log.info("%s %s -> %s (%.0f ms)", request.method, request.url.path, response.status_code,
+             (time.perf_counter() - start) * 1000)
+    return response
+
+
+# ── schemas ──────────────────────────────────────────────────────────────────
 class ScanRequest(BaseModel):
-    url: str
+    url: str = Field(..., min_length=1, max_length=2048, examples=["https://example.com"])
+
+
+class ModelInfo(BaseModel):
+    name: str
+    variant: str
+    n_features: int
+
+
+class Explanation(BaseModel):
+    feature: str
+    value: int
+    contribution: float
+    pushes_toward: str
+
 
 class ScanResponse(BaseModel):
-    url:            str
-    verdict:        str
-    risk_score:     float
+    url: str
+    verdict: str
+    risk_score: float
     ml_probability: float
-    rule_boost:     float
-    features:       dict
-    safe:           bool
+    rule_boost: float
+    features: dict
+    safe: bool
+    model: ModelInfo
+    stubbed_features: list[str]
+    explanations: list[Explanation]
+    warnings: list[str]
 
-# ── Routes ───────────────────────────────────────────────────
 
+# ── routes ───────────────────────────────────────────────────────────────────
 @app.get("/", include_in_schema=False)
 def root():
-    html = _path("index.html")
-    if os.path.exists(html):
+    html = BASE_DIR / "index.html"
+    if html.exists():
         return FileResponse(html, media_type="text/html")
     return JSONResponse({"status": "PhishGuard AI running", "docs": "/docs"})
 
 
 @app.post("/scan", response_model=ScanResponse)
-def scan_url(req: ScanRequest):
-    url = req.url.strip()
-    if not url:
-        raise HTTPException(400, "URL cannot be empty")
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-
+def scan_url(req: ScanRequest, request: Request):
     try:
-        raw    = extract_features(url)
-        df_f   = pd.DataFrame([raw], columns=FEATURE_COLUMNS)
-        scaled = scaler.transform(df_f)
-        ml_p   = float(model.predict_proba(scaled)[0][1])
-        extra  = float(extra_security_checks(url))
-        final  = min(ml_p + extra, 1.0)
+        result = request.app.state.predictor.scan(req.url)
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except ScanTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from None
+    except Exception:
+        log.exception("Unhandled error while scanning %r", req.url[:200])
+        raise HTTPException(status_code=500, detail="Internal error while scanning this URL") from None
+    save_scan(result["url"], result["verdict"], result["risk_score"])
+    return result
 
-        if final >= 0.70:   verdict = "Phishing"
-        elif final <= 0.30: verdict = "Legitimate"
-        else:               verdict = "Suspicious"
 
-        save_scan(url, verdict, final)
-
-        return ScanResponse(
-            url=url, verdict=verdict,
-            risk_score=round(final, 4),
-            ml_probability=round(ml_p, 4),
-            rule_boost=round(extra, 4),
-            features=get_feature_dict(url),
-            safe=(verdict == "Legitimate"),
-        )
-    except Exception as e:
-        raise HTTPException(500, str(e))
+@app.get("/model-info")
+def model_info(request: Request):
+    p = request.app.state.predictor
+    return {"model": p.model_name, "variant": p.variant, "features": p.features,
+            "trained_at": p.trained_at, "metrics": p.metrics["best_test"],
+            "split": p.metrics["split"]}
 
 
 @app.get("/history")
 def history(limit: int = 100):
-    return get_history(limit)
+    return get_history(max(1, min(limit, 500)))
 
 
 @app.get("/stats")
@@ -126,40 +146,23 @@ def stats():
 
 
 @app.delete("/history")
-def clear_history():
+def clear_history(x_admin_token: str | None = Header(default=None)):
+    if not settings.admin_token or x_admin_token != settings.admin_token:
+        raise HTTPException(status_code=403, detail="Clearing history requires a valid admin token")
     delete_all()
     return {"status": "cleared"}
 
 
 @app.get("/health")
-def health():
-    return {"status": "ok", "model": type(model).__name__}
+def health(request: Request):
+    p = request.app.state.predictor
+    return {"status": "ok", "model": p.model_name, "variant": p.variant}
 
-# ── Keep-alive (add below) ────────────────────────────────────
-async def keep_alive():
-    await asyncio.sleep(60)
-    while True:
-        try:
-            async with httpx.AsyncClient() as client:
-                await client.get(
-                    "https://phishing-detection-jfvf.onrender.com/health",
-                    timeout=10
-                )
-            print("Keep-alive ping sent")
-        except Exception as e:
-            print(f"Keep-alive failed: {e}")
-        await asyncio.sleep(600)
 
-@app.on_event("startup")
-async def startup_event():
-    asyncio.create_task(keep_alive())
-
-# ── Mount static/ folder if it exists ────────────────────────
-static_dir = _path("static")
-if os.path.exists(static_dir):
+static_dir = BASE_DIR / "static"
+if static_dir.exists():
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
-
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("api:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("api:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=True)

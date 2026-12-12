@@ -1,217 +1,120 @@
 <div align="center">
 
 # PhishGuard AI
-### Real-Time Phishing Website Detection System
+### Phishing website detection — applied machine learning + a tested Python service
 
-[![Python](https://img.shields.io/badge/Python-3.9+-3776ab?style=flat&logo=python&logoColor=white)](https://python.org)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-ff4b4b?style=flat&logo=streamlit&logoColor=white)](https://streamlit.io)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.4+-f7931e?style=flat&logo=scikit-learn&logoColor=white)](https://scikit-learn.org)
-[![Accuracy](https://img.shields.io/badge/Accuracy-97.51%25-00e676?style=flat)](#model-performance)
-[![ROC--AUC](https://img.shields.io/badge/ROC--AUC-99.64%25-00c8f0?style=flat)](#model-performance)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
+[![CI](https://github.com/Purnima82/Phishing-Detection/actions/workflows/ci.yml/badge.svg)](https://github.com/Purnima82/Phishing-Detection/actions)
+![Python](https://img.shields.io/badge/Python-3.11+-3776ab?logo=python&logoColor=white)
+![XGBoost](https://img.shields.io/badge/XGBoost-scikit--learn-orange)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-60%20passing-brightgreen)
 
-**A machine learning-powered web application that detects phishing websites in real-time using 30 URL and domain features, achieving 97.51% accuracy with a Random Forest classifier trained on 11,055 samples.**
-
-[Try the App](#getting-started) · [Model Performance](#model-performance) · [Features](#features) · [Project Structure](#project-structure)
-
----
+**[Live demo](#)** · [Results](reports/RESULTS.md) · [Error analysis](reports/error_analysis_full.md) · [Model card](docs/MODEL_CARD.md) · [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 
+> **TODO before publishing:** replace `#` in *Live demo* with your Render URL, and add a screenshot/GIF of the scanner to `docs/`.
+
 ## Overview
 
-Phishing attacks are one of the most common cyber threats, with over 700,000 phishing sites reported in 2025 alone. Traditional blacklist-based systems fail against zero-day attacks. **PhishGuard AI** uses machine learning to detect phishing websites based on structural and behavioral URL features — no blacklists needed.
+PhishGuard AI classifies a URL as **Legitimate / Suspicious / Phishing** from 30 URL, domain and page features (UCI Phishing Websites dataset, 11,055 rows). It ships as a FastAPI service with a web UI, a Streamlit dashboard and a Chrome extension. Final-year B.Tech capstone, BBDU Lucknow (v1); this is the v3 rebuild focused on **evaluation honesty, engineering quality and explainability**.
 
-This project was developed as a Final Year B.Tech project at **Babu Banarasi Das University, Lucknow** by the CSE Department.
+## What v3 adds
 
----
+| Area | v1 | v3 |
+|---|---|---|
+| Data | used as-is | validation, duplicate audit (**47% duplicate rows found and removed**), label-conflict analysis |
+| Models | Random Forest (+ 3 others, single split) | Logistic Regression vs Random Forest vs XGBoost, stratified 5-fold CV, selection by **PR-AUC** on training data only |
+| Metrics | accuracy-led | precision, recall, F1, PR-AUC, ROC-AUC, confusion matrix, threshold analysis, abstain ("Suspicious") band |
+| Honesty | 97.51% headline | original number reproduced **and** re-measured without leakage; train/serve feature skew found and fixed |
+| Explainability | impurity importance | SHAP global importance + per-request top-5 contributions in the API |
+| Error analysis | none | per-segment FPR/FNR, over-represented feature values, confident mistakes, 5-seed stability, learning curve |
+| Service | keep-alive crashed on startup (missing imports), open `DELETE /history`, no input checks | input validation, **SSRF protection**, timeouts, structured errors, logging, admin token, config via env |
+| Quality | no tests | 60 pytest tests + GitHub Actions CI + ruff |
 
-## Features
+## Results
 
-| Feature | Description |
-|---|---|
-| **Real-Time URL Scanner** | Paste any URL and get instant Phishing / Suspicious / Legitimate verdict |
-| **Analytics Dashboard** | Live charts of scan history, risk trends, and result distributions |
-| **Model Performance Page** | ROC curve, confusion matrix, algorithm comparison, feature importances |
-| **Scan History** | SQLite-backed persistent history with filter and sort |
-| **30-Feature Analysis** | Full breakdown of every signal used in the prediction |
-| **Chrome Extension** | Real-time protection in your browser with badge alerts and warning banners |
+Hold-out set = 20% stratified split of the **de-duplicated** data (1,170 URLs). Model chosen by 5-fold CV on the training split only.
 
----
+| Variant | Features | Model | Accuracy | Precision | Recall | F1 | PR-AUC |
+|---|---|---|---|---|---|---|---|
+| `full` (benchmark) | 30 | XGBoost | **95.56%** | 96.46% | 94.87% | 95.66% | 99.43% |
+| `live` (deployable) | 16 | XGBoost | **89.66%** | 92.15% | 87.42% | 89.72% | 96.51% |
 
-## Model Performance
+5-fold CV F1: `full` 95.43 ± 0.50 · `live` 90.56 ± 0.70. Across five different splits: `full` 95.11 ± 0.89% accuracy, `live` 90.07 ± 0.32%.
 
-The system was trained and evaluated on the **UCI Phishing Websites Dataset** (11,055 samples, 30 features).
+### Two findings that change how to read the old 97.51%
 
-| Algorithm | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
-|---|---|---|---|---|---|
-| **Random Forest** | **97.51%** | **97.93%** | **96.43%** | **97.17%** | **99.64%** |
-| Decision Tree | 96.97% | 97.60% | 95.51% | 96.54% | 97.64% |
-| Gradient Boosting | 95.02% | 94.94% | 93.78% | 94.35% | 99.13% |
-| Logistic Regression | 92.81% | 93.44% | 90.10% | 91.74% | 97.85% |
+1. **Duplicate leakage.** 5,206 of 11,055 rows (47%) are exact duplicates. The original protocol reproduces at **97.56%** with current library versions (97.51% in the original run), but 1,428 of its 2,211 test rows have an identical copy in the training set. On de-duplicated data the same type of model scores ~95%. Neither number is "wrong" — the second is the one that predicts performance on new URLs.
+2. **Train/serve skew.** 14 of the 30 features cannot be computed from a URL alone (page-content checks, traffic/rank APIs) and the live extractor returns constants for them — including `URL_of_Anchor`, the model's #1 SHAP feature. The `live` variant is trained only on the 16 features the scanner truly computes, so its **89.7%** is the honest estimate of what the deployed scanner can do. `tests/test_features.py` fails if this list drifts.
 
-**5-Fold Cross-Validation:** 96.98% ± 0.29%
+Details, per-segment error rates and plots: [`reports/RESULTS.md`](reports/RESULTS.md), [`reports/error_analysis_live.md`](reports/error_analysis_live.md), SHAP in `reports/figures/`.
 
-### Top Features (by importance)
-1. `SSLfinal_State` — 32.19%
-2. `URL_of_Anchor` — 25.53%
-3. `web_traffic` — 7.15%
-4. `having_Sub_Domain` — 6.53%
-5. `Links_in_tags` — 4.31%
+## Architecture
 
----
-
-## System Architecture
-
-```
-User Input (URL)
-      │
-      ▼
-Feature Extraction (30 signals)
-  ├── URL-based:    length, @ symbol, hyphens, IP address, shorteners
-  ├── Domain-based: age, WHOIS, subdomain depth, registration length
-  ├── SSL/TLS:      HTTPS presence, certificate validity
-  ├── Page-based:   favicon, iframes, popups, right-click disabled
-  └── Statistical:  traffic rank, Google index, DNS record, page rank
-      │
-      ▼
-StandardScaler (normalization)
-      │
-      ▼
-Random Forest Classifier (100 trees)
-      │
-      ▼
-Rule-Based Risk Boost (+0–40%)
-  ├── No HTTPS → +10%
-  ├── Phishing keywords → +4% each (max +20%)
-  └── Suspicious domain patterns → +10%
-      │
-      ▼
-Final Risk Score → Verdict
-  ├── ≥ 70% → PHISHING
-  ├── 30–70% → SUSPICIOUS
-  └── ≤ 30% → LEGITIMATE
+```mermaid
+flowchart LR
+  U[User / Chrome extension / Streamlit] -->|POST /scan| A[FastAPI]
+  A --> V[url_utils: validate + SSRF guard]
+  V --> F[feature_engineering: 30 features, 16 truly live]
+  F --> M[(XGBoost pipeline .joblib)]
+  M --> R[risk score + SHAP top-5]
+  R --> D[(SQLite history)]
+  R --> U
+  subgraph offline
+    T[ml.train] --> M
+    E[ml.error_analysis / ml.explain] --> RP[reports/]
+  end
 ```
 
----
+More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## Project Structure
-
-```
-PhishGuard-AI/
-│
-├── app.py                    # Main Streamlit web application (5 pages)
-├── feature_engineering.py    # 30-feature URL extraction + rule-based scoring
-├── database.py               # SQLite scan history persistence
-├── model_evaluation.py       # Model training, evaluation & .pkl generation
-│
-├── Training_Dataset.arff     # UCI Phishing Websites Dataset (11,055 samples)
-├── phishing_model_rf.pkl     # Trained Random Forest model
-├── scaler_rf.pkl             # Fitted StandardScaler
-├── eval_results.json         # Evaluation metrics (auto-read by app.py)
-│
-├── requirements.txt          # Python dependencies
-└── README.md                 # This file
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-- Python 3.9 or higher
-- pip
-
-### 1. Clone the repository
+## Quick start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/PhishGuard-AI.git
-cd PhishGuard-AI
-```
+git clone https://github.com/Purnima82/Phishing-Detection.git && cd Phishing-Detection
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
 
-### 2. Create a virtual environment
+make train      # CV comparison, hold-out evaluation, writes models/ and reports/
+make analyse    # error analysis  -> reports/error_analysis_*.md
+make explain    # SHAP            -> reports/figures/shap_*.png
+make test       # 60 tests
+make run        # API at http://localhost:8000  (docs at /docs)
+```
 
 ```bash
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# Mac / Linux
-source venv/bin/activate
+curl -X POST localhost:8000/scan -H "Content-Type: application/json" -d '{"url":"https://example.com"}'
 ```
 
-### 3. Install dependencies
+The response contains `verdict`, `risk_score`, `ml_probability`, the 30 features, the model used, top-5 SHAP `explanations` and any `warnings`.
 
-```bash
-pip install -r requirements.txt
-```
+Configuration is environment-driven (see [`config.py`](config.py)): `PHISHGUARD_VARIANT`, `PHISHGUARD_ADMIN_TOKEN`, `PHISHGUARD_CORS`, thresholds, timeouts.
 
-### 4. Train / regenerate the model (optional)
-
-If you get a pickle version mismatch error, regenerate the model from scratch:
-
-```bash
-python model_evaluation.py
-```
-
-This will produce `phishing_model_rf.pkl`, `scaler_rf.pkl`, and `eval_results.json`.
-
-### 5. Run the app
-
-```bash
-streamlit run app.py
-```
-
-Open your browser at **http://localhost:8501**
-
----
-
-## 🔬 Feature Categories
-
-The system extracts **30 features** across 6 categories:
-
-| Category | Features |
-|---|---|
-| URL-Based | URL length, @ symbol, double slash redirect, hyphens, IP address, shortening service |
-| Domain-Based | Domain age, WHOIS record, registration length, subdomain depth, prefix-suffix |
-| SSL / TLS | HTTPS presence, certificate validity, HTTPS token in domain name |
-| Page-Based | Favicon mismatch, iframes, pop-ups, right-click disabled, form submission to email |
-| Statistical | Web traffic rank, Google index, links to page, DNS record, page rank |
-| Behavioral | Mouse-over changes, redirect count, on-submit actions, abnormal URL patterns |
-
----
-
-## Chrome Extension
-
-A companion browser extension is included that:
-- Auto-scans every URL you visit in real-time
-- Shows a **colored badge**: ✓ green (safe) · ? yellow (suspicious) · ! red (phishing)
-- Injects a **warning banner** on phishing/suspicious pages
-- Sends **desktop notifications** when phishing is detected
-- Maintains scan history and stats in the popup
-
-**To install:**
-1. Open `chrome://extensions`
-2. Enable **Developer Mode** (top-right)
-3. Click **Load unpacked** → select the `chrome-extension/` folder
-
----
-
-## Dependencies
+## Project structure
 
 ```
-streamlit>=1.32.0
-scikit-learn>=1.4.0
-pandas>=2.0.0
-numpy>=1.26.0
-scipy>=1.11.0
-matplotlib>=3.7.0
-requests>=2.31.0
-python-whois>=0.9.4
+api.py  predictor.py  url_utils.py  config.py  logging_config.py  database.py
+feature_engineering.py      live feature extraction (30 columns)
+ml/    data.py  schema.py  train.py  error_analysis.py  explain.py
+tests/ data, features, URL safety, pipeline, API
+models/ reports/ docs/      artifacts, generated results, documentation
+app.py index.html           Streamlit dashboard and web UI
+.github/workflows/ci.yml    lint + tests on every push
 ```
 
----
+## Limitations (read before trusting a verdict)
+
+- The dataset is a 2014-era snapshot with no URL strings or timestamps: no temporal validation, and real phishing has drifted since. Expect lower accuracy on today's URLs.
+- `live` accuracy (≈90%) is far from production-grade; this is a decision-support demo, not a replacement for blocklists such as Google Safe Browsing.
+- The rule-based "risk boost" in `feature_engineering.extra_security_checks` is a heuristic that has **not** been validated on labelled URLs (the dataset has none).
+- Adversarial robustness (attackers crafting URLs to evade the model) is untested.
+
+Full discussion: [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
+
+## Chrome extension
+
+Load `chrome-extension/` via `chrome://extensions` → Developer mode → *Load unpacked*. Point it at your deployed API URL. Restrict `PHISHGUARD_CORS` to your extension origin in production.
 
 ## Team
 
@@ -223,23 +126,14 @@ python-whois>=0.9.4
 
 **Supervisor:** Mr. Ahmad Raza, Dept. of CSE, BBDU Lucknow
 
----
-
 ## References
 
 1. UCI Machine Learning Repository — [Phishing Websites Dataset](https://archive.ics.uci.edu/dataset/327/phishing+websites) (Mohammad et al., 2014)
 2. PhishTank — https://www.phishtank.com
 3. Mohammad R., Thabtah F., McCluskey L. — *Neural Computing and Applications*, 2014
 4. Verma R., Das A. — *What's in a URL: Fast feature extraction and malicious URL detection*, 2017
-
----
+5. Lundberg & Lee — *A Unified Approach to Interpreting Model Predictions* (SHAP), 2017
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-Made with at BBDU Lucknow · CSE Department · 2024–25
-</div>
+MIT — see [LICENSE](LICENSE).

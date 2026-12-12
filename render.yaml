@@ -4,6 +4,13 @@ services:
     runtime: python
     buildCommand: "./build.sh"
     startCommand: "uvicorn api:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11.0"
+        value: "3.11.9"
+      - key: PHISHGUARD_VARIANT
+        value: live
+      # Optional: set in the Render dashboard (keep secrets out of git)
+      # - key: PHISHGUARD_ADMIN_TOKEN
+      # - key: PHISHGUARD_KEEP_ALIVE_URL   # e.g. https://<your-app>.onrender.com/health
+      # - key: PHISHGUARD_CORS             # e.g. https://<your-frontend>,chrome-extension://<id>

@@ -1,0 +1,4 @@
+# Only needed for the Streamlit UI (app.py)
+-r requirements.txt
+streamlit>=1.32
+requests>=2.31

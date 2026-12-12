@@ -4,7 +4,7 @@ database.py – SQLite persistence for PhishGuard AI
 import sqlite3
 import os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "history.db")
+DB_PATH = os.getenv("PHISHGUARD_DB") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "history.db")
 
 
 def _connect():
