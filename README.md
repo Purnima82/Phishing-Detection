@@ -7,7 +7,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11+-3776ab?logo=python&logoColor=white)
 ![XGBoost](https://img.shields.io/badge/XGBoost-scikit--learn-orange)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-60%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-61%20passing-brightgreen)
 
 **[Live demo](https://phishing-detection-jfvf.onrender.com/)** · [Results](reports/RESULTS.md) · [Error analysis](reports/error_analysis_full.md) · [Model card](docs/MODEL_CARD.md) · [Architecture](docs/ARCHITECTURE.md)
 
@@ -28,7 +28,7 @@ PhishGuard AI classifies a URL as **Legitimate / Suspicious / Phishing** from 30
 | Explainability | impurity importance | SHAP global importance + per-request top-5 contributions in the API |
 | Error analysis | none | per-segment FPR/FNR, over-represented feature values, confident mistakes, 5-seed stability, learning curve |
 | Service | keep-alive crashed on startup (missing imports), open `DELETE /history`, no input checks | input validation, **SSRF protection**, timeouts, structured errors, logging, admin token, config via env |
-| Quality | no tests | 60 pytest tests + GitHub Actions CI + ruff |
+| Quality | no tests | 61 pytest tests + GitHub Actions CI + ruff |
 
 ## Results
 
