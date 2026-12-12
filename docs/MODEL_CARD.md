@@ -14,10 +14,10 @@ Logistic Regression, Random Forest, XGBoost compared with stratified 5-fold CV; 
 ## Performance (de-duplicated hold-out, 1,170 URLs)
 | Variant | Accuracy | Precision | Recall | F1 | PR-AUC |
 |---|---|---|---|---|---|
-| full | 95.56% | 96.46% | 94.87% | 95.66% | 99.43% |
-| live | 89.66% | 92.15% | 87.42% | 89.72% | 96.51% |
+| full | 95.38% | 96.30% | 94.70% | 95.49% | 99.44% |
+| live | 89.32% | 91.94% | 86.92% | 89.36% | 96.51% |
 
-Stability over five splits: full 95.11 ± 0.89%, live 90.07 ± 0.32% accuracy.
+Stability over five splits: full 95.20 ± 1.02%, live 90.02 ± 0.43% accuracy
 
 ## Known weaknesses
 - **Over-reliance on SSL state.** In the `live` model, phishing pages that present a valid certificate (SSL-coded legitimate) are missed ~67% of the time, while legitimate sites with no/odd SSL are often flagged. HTTPS no longer implies trustworthiness, so this is a real-world risk. See `reports/error_analysis_live.md`.
