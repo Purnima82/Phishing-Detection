@@ -52,7 +52,6 @@ Or run `python -m ml.train --write-legacy` once to refresh the pickles and `eval
 - `build.sh` called `requirements_full.txt`, which doesn't exist; `requirements.txt` pinned scikit-learn twice.
 - `history.db` and 10 MB of `.pkl` files were committed.
 - `README` lists three team members; if your resume says you led a larger team, make the two agree before an interviewer compares them.
-- The `chrome-extension/` folder the README refers to isn't in the repo. Add it or remove the section.
 - `feature_engineering.py`: `Abnormal_URL` is always `1` (`netloc in url` is always true). Handled by marking it stubbed.
 
 ## 7. How to talk about it (30-second version)
