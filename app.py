@@ -579,7 +579,7 @@ elif "About" in menu:
         ("Transformer Models",       "BERT/GPT-based URL & HTML tokenization for hierarchical features"),
         ("Explainable AI (XAI)",     "SHAP / LIME — explain exactly *why* a site is flagged as phishing"),
         ("Adversarial Robustness",   "Train with adversarial examples to resist evasion attacks"),
-        ("Browser Extension",        "Chrome / Firefox plugin for real-time phishing protection"),
+        ("Browser Extension",        "Planned: Chrome / Firefox plugin for real-time protection"),
         ("Hybrid ML + Blacklist",    "Combine ML with PhishTank & Google Safe Browsing live feeds"),
     ]
     ca, cb = st.columns(2)
